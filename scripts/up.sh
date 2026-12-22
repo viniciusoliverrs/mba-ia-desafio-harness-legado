@@ -197,22 +197,36 @@ EOF
   npm run seed
 )
 
+spawn_detached() {
+  local cwd="$1"
+  local log_file="$2"
+  local pid_file="$3"
+  shift 3
+  node -e '
+    const fs = require("fs");
+    const { spawn } = require("child_process");
+    const [cwd, logFile, pidFile, cmd, ...args] = process.argv.slice(1);
+    const out = fs.openSync(logFile, "a");
+    const child = spawn(cmd, args, {
+      cwd,
+      detached: true,
+      stdio: ["ignore", out, out],
+    });
+    fs.writeFileSync(pidFile, String(child.pid) + "\n");
+    child.unref();
+  ' "$cwd" "$log_file" "$pid_file" "$@"
+}
+
 # 7. Inicia API, worker e front se ainda nao estiverem vivos
 if [ "$API_ALIVE" -ne 1 ]; then
-  (
-    cd "$REPO_ROOT/api"
-    nohup ./node_modules/.bin/tsx --env-file=.env src/main.ts > "$LOGS_DIR/api.log" 2>&1 &
-    echo $! > "$PIDS_DIR/api.pid"
-  )
+  spawn_detached "$REPO_ROOT/api" "$LOGS_DIR/api.log" "$PIDS_DIR/api.pid" \
+    ./node_modules/.bin/tsx --env-file=.env src/main.ts
 fi
 wait_http "http://127.0.0.1:${API_PORT}/api/health" "API" 30
 
 if ! is_pid_alive "$PIDS_DIR/worker.pid"; then
-  (
-    cd "$REPO_ROOT/api"
-    nohup ./node_modules/.bin/tsx --env-file=.env src/jobs/triage-worker.ts > "$LOGS_DIR/worker.log" 2>&1 &
-    echo $! > "$PIDS_DIR/worker.pid"
-  )
+  spawn_detached "$REPO_ROOT/api" "$LOGS_DIR/worker.log" "$PIDS_DIR/worker.pid" \
+    ./node_modules/.bin/tsx --env-file=.env src/jobs/triage-worker.ts
   sleep 0.5
   if ! is_pid_alive "$PIDS_DIR/worker.pid"; then
     echo "Erro: worker nao iniciou. Veja $LOGS_DIR/worker.log" >&2
@@ -221,11 +235,8 @@ if ! is_pid_alive "$PIDS_DIR/worker.pid"; then
 fi
 
 if [ "$WEB_ALIVE" -ne 1 ]; then
-  (
-    cd "$REPO_ROOT/web"
-    nohup ./node_modules/.bin/vite --port "$WEB_PORT" --strictPort > "$LOGS_DIR/web.log" 2>&1 &
-    echo $! > "$PIDS_DIR/web.pid"
-  )
+  spawn_detached "$REPO_ROOT/web" "$LOGS_DIR/web.log" "$PIDS_DIR/web.pid" \
+    ./node_modules/.bin/vite --port "$WEB_PORT" --strictPort
 fi
 wait_http "http://localhost:${WEB_PORT}" "Front" 30
 

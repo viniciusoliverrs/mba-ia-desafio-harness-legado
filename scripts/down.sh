@@ -30,6 +30,7 @@ stop_service() {
     local pid
     pid=$(cat "$pid_file" 2>/dev/null || true)
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      kill -- "-$pid" 2>/dev/null || true
       kill_tree "$pid"
       for _ in $(seq 1 20); do
         if ! kill -0 "$pid" 2>/dev/null; then
@@ -38,6 +39,7 @@ stop_service() {
         sleep 0.2
       done
       if kill -0 "$pid" 2>/dev/null; then
+        kill -9 -- "-$pid" 2>/dev/null || true
         kill -9 "$pid" 2>/dev/null || true
       fi
     fi
