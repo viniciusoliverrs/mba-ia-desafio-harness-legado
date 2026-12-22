@@ -214,7 +214,7 @@ spawn_detached() {
     });
     fs.writeFileSync(pidFile, String(child.pid) + "\n");
     child.unref();
-  ' "$cwd" "$log_file" "$pid_file" "$@"
+  ' -- "$cwd" "$log_file" "$pid_file" "$@"
 }
 
 # 7. Inicia API, worker e front se ainda nao estiverem vivos
