@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -98,10 +99,19 @@ function checkG2AndG5() {
 function checkG3() {
   const apiDir = path.join(REPO_ROOT, 'api')
   const vitestBin = path.join(apiDir, 'node_modules', '.bin', 'vitest')
-  const res = run(vitestBin, ['run', '--reporter=json'], { cwd: apiDir })
-  const raw = (res.stdout || '').trim()
+  const tmpReport = path.join(os.tmpdir(), `balcao-vitest-${process.pid}-${Date.now()}.json`)
+  const res = run(vitestBin, ['run', '--reporter=json', `--outputFile=${tmpReport}`], { cwd: apiDir })
   let parsed = null
-  if (raw) {
+  if (fs.existsSync(tmpReport)) {
+    try {
+      parsed = JSON.parse(fs.readFileSync(tmpReport, 'utf8'))
+    } catch {
+      parsed = null
+    } finally {
+      fs.rmSync(tmpReport, { force: true })
+    }
+  } else {
+    const raw = (res.stdout || '').trim()
     const start = raw.indexOf('{')
     const end = raw.lastIndexOf('}')
     if (start !== -1 && end !== -1) {
